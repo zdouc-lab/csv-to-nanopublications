@@ -1,0 +1,208 @@
+# =====================================================================
+# Config: "Declaring the collection of a sample"
+#
+# This file describes ONE template. The notebook reads it and knows:
+#   1. which CSV columns must exist and how to check their values
+#   2. how to turn one CSV row into the nanopublication (RDF triples)
+#
+# A new template = a new YAML file like this one. The notebook code
+# stays the same.
+# =====================================================================
+
+name: "Declaring the collection of a sample"
+
+# Template URIs, written into the pubinfo so Nanodash recognises the nanopub
+templates:
+  assertion: "https://w3id.org/np/RA-Wg5XbWgFuiTP5bF66gUSIuBpjcjQhOM01wCHSB5ZBE/template"
+  provenance: "https://w3id.org/np/RA7lSq6MuK_TIC6JMSHvLtee3lpLoZDOqLJCLXevnrPoU"
+  pubinfo:
+    - "https://w3id.org/np/RACJ58Gvyn91LqCKIO9zu1eijDQIeEff28iyDrJgjSJF8"
+    - "https://w3id.org/np/RAukAcWHRDlkqxk7H2XNSegc1WnHI569INvNr-xdptDGI"
+
+license: "https://creativecommons.org/licenses/by/4.0/"
+
+# Short names for long IRIs, so the triples below stay readable
+prefixes:
+  rdf:     "http://www.w3.org/1999/02/22-rdf-syntax-ns#"
+  rdfs:    "http://www.w3.org/2000/01/rdf-schema#"
+  prov:    "http://www.w3.org/ns/prov#"
+  bio:     "https://w3id.org/spaces/biodiversity/r/ontology/"
+  kpxl:    "https://w3id.org/kpxl/biodiv/terms/"
+  biolink: "https://w3id.org/biolink/vocab/"
+  schema:  "https://schema.org/"
+  mesh:    "http://id.nlm.nih.gov/mesh/"
+  obo:     "http://purl.obolibrary.org/obo/"
+  orcid:   "https://orcid.org/"
+
+# Column that identifies a row (used for the log file and duplicate checks)
+id_column: "UUID"
+
+# ---------------------------------------------------------------------
+# Part 1: Columns and checks
+#   type      -> which check is applied (see the notebook for the list)
+#   required  -> true: row is rejected if empty
+#   unique    -> true: the same value may only appear once in the CSV
+#   warn_duplicates -> true: same value twice only gives a warning
+# ---------------------------------------------------------------------
+columns:
+  - name: "UUID"
+    type: text
+    required: true
+    unique: true
+
+  - name: "Date XSD"
+    type: datetime
+    required: true
+
+  - name: "Sampling purpose (MESH)"
+    type: mesh_id
+    required: true
+
+  - name: "Sampling protocol"
+    type: url
+    required: true
+
+  - name: "Back-reference nanopub"
+    type: url
+    required: false
+
+  - name: "Type of sample (ENVO)"
+    type: envo_id
+    required: true
+
+  - name: "Type of sample (free text)"
+    type: text
+    required: true
+
+  # The location is built from three separate columns (see "derived" below).
+  # A ready-made "+lat+lon+alt" column is NOT used, because Excel turns
+  # "+46.7+12.9+700" into a sum when the file is saved.
+  - name: "Coordinate x"
+    type: latitude
+    required: true
+
+  - name: "Coordinate y"
+    type: longitude
+    required: true
+
+  - name: "Altitude (m)"
+    type: number
+    required: false
+
+  - name: "Ecosystem (ENVO)"
+    type: envo_id
+    required: true
+
+  - name: "Ecosystem text"
+    type: text
+    required: true
+
+  - name: "Collectors orcid"
+    type: orcid
+    required: true
+
+  - name: "Free-text comments"
+    type: text
+    required: false
+
+# ---------------------------------------------------------------------
+# Derived values: built by the notebook from other columns.
+# They can be used in the triples below like normal columns.
+# ---------------------------------------------------------------------
+derived:
+  - name: "Location"
+    coordinates:
+      latitude: "Coordinate x"
+      longitude: "Coordinate y"
+      altitude: "Altitude (m)"     # optional, left out if empty
+    warn_duplicates: true
+
+# ---------------------------------------------------------------------
+# Part 2: How a row becomes RDF
+#
+# Subjects/objects can be:
+#   a local node     -> sample, sampleMaterial, ...  (listed under "nodes")
+#   "@assertion"     -> the assertion graph itself
+#   {iri: ...}       -> a fixed IRI, e.g. bio:Sample
+#   {column: ..., as: iri, prefix: ...}   -> value from the CSV as IRI
+#   {column: ..., as: literal}            -> value from the CSV as text
+#
+# label: display name for Nanodash (nt:hasLabelFromApi in the pubinfo),
+#        either from a column or from a fixed lookup table ("map")
+#
+# If an object comes from an empty optional column, the triple is skipped.
+# ---------------------------------------------------------------------
+nodes:
+  - sample
+  - sampleMaterial
+  - sampleLocation
+
+assertion:
+  - subject: sample
+    predicate: rdf:type
+    object: {iri: "bio:Sample"}
+
+  - subject: sample
+    predicate: biolink:timepoint
+    object: {column: "Date XSD", as: literal}
+
+  - subject: sample
+    predicate: bio:hasSamplingPurpose
+    object: {column: "Sampling purpose (MESH)", as: iri, prefix: "mesh:"}
+    label:
+      map:
+        "D044822": "Biodiversity"
+
+  - subject: sample
+    predicate: bio:hasProtocol
+    object: {column: "Sampling protocol", as: iri}
+
+  - subject: sample
+    predicate: schema:about
+    object: {column: "Back-reference nanopub", as: iri}
+    label:
+      map:
+        "https://w3id.org/np/RAvH2rXEFF9PbkFrzfoMAnYoSdQ1sx_09h6uoXzQLSGsQ/association": "Intention to sample in sws.geonames.org/2782113"
+
+  - subject: sample
+    predicate: bio:hasSampleMaterial
+    object: {node: sampleMaterial}
+
+  - subject: sampleMaterial
+    predicate: rdf:type
+    object: {column: "Type of sample (ENVO)", as: iri, prefix: "obo:"}
+    label:
+      column: "Type of sample (free text)"
+
+  - subject: sampleMaterial
+    predicate: rdfs:label
+    object: {column: "UUID", as: literal}
+
+  - subject: sample
+    predicate: bio:hasSamplingLocation
+    object: {node: sampleLocation}
+
+  - subject: sampleLocation
+    predicate: kpxl:hasLocationCoordinates
+    object: {column: "Location", as: literal}
+
+  - subject: sampleLocation
+    predicate: bio:hasEcosystem
+    object: {column: "Ecosystem (ENVO)", as: iri, prefix: "obo:"}
+    label:
+      column: "Ecosystem text"
+
+  - subject: "@assertion"
+    predicate: rdfs:comment
+    object: {column: "Free-text comments", as: literal}
+
+provenance:
+  - subject: "@assertion"
+    predicate: prov:wasAttributedTo
+    object: {column: "Collectors orcid", as: iri, prefix: "orcid:"}
+
+pubinfo:
+  # Title shown in Nanodash; {Column name} is replaced by the row value
+  label: "Sampling from {Ecosystem text}"
+  # Which local node this nanopub introduces (npx:introduces)
+  introduces: sample

@@ -1,0 +1,9 @@
+# Signing keys: never commit
+id_rsa
+id_rsa.pub
+*.pem
+.nanopub/
+
+# Jupyter / Python
+.ipynb_checkpoints/
+__pycache__/
