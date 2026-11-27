@@ -53,17 +53,17 @@ The config describes one template in four parts. It only needs editing when a te
 
 ## Step by step
 
-Run the cells one at a time from top to bottom (Shift+Enter).
+Run the cells one at a time from top to bottom.
 
 1. **Open the notebook:** in Colab, *File → Upload notebook* and choose `csv_to_nanopubs.ipynb`.
-2. **Cell 1, install:** installs the `nanopub` and `pyyaml` packages (about 30 seconds).
-3. **Cell 2, settings:** enter the file names (`CONFIG_FILE`, `CSV_FILE`). `EXCLUDED_IDS` lists rows to skip on purpose (by UUID), `TEST_ROW` picks which valid row is previewed. `PUBLISHER_ORCID` and `PUBLISHER_NAME` are only used for the preview. The publishing settings (`MODE`, `TEST_LIMIT`, `LOG_FILE`, `START_NEW_LOG`) are here too.
-4. **Cell 3, upload:** a file picker opens, select the CSV and the YAML config together. When publishing in Colab, also upload the log file `published_nanopubs.csv`, if one exists.
-5. **Cells 4–6:** load the helper functions. They print nothing.
-6. **Cell 7, check:** prints the validation report (next section). Fix the CSV and re-run cells 3 and 7 until the rows you need are OK.
-7. **Cell 8, preview:** builds one nanopublication and prints it as TriG. Compare it with one made in Nanodash. Nothing is signed or published.
-8. **Cell 9, signing key:** looks for a key in Colab Secrets first, then in the local profile. It prints nothing.
-9. **Cell 10, publish:** set `MODE` in Cell 2 (see below), run Cell 2, then this cell. It shows which key is used and who signs, then processes all rows that are OK, not excluded and not yet in the log file.
+2. **Step 1, install:** installs the `nanopub` and `pyyaml` packages (about 30 seconds).
+3. **Step 2, settings:** enter the file names (`CONFIG_FILE`, `CSV_FILE`). `EXCLUDED_IDS` lists rows to skip on purpose (by UUID), `TEST_ROW` picks which valid row is previewed. `PUBLISHER_ORCID` and `PUBLISHER_NAME` are only used for the preview. The publishing settings (`MODE`, `TEST_LIMIT`, `LOG_FILE`, `START_NEW_LOG`) are here too.
+4. **Step 3, upload:** a file picker opens, select the CSV and the YAML config together. When publishing in Colab, also upload the log file `published_nanopubs.csv`, if one exists.
+5. **Steps 4–6:** load the helper functions. They print nothing.
+6. **Step 7, check:** prints the validation report (next section). Fix the CSV and re-run Steps 3 and 7 until the rows you need are OK.
+7. **Step 8, preview:** builds one nanopublication and prints it as TriG. Compare it with one made in Nanodash. Nothing is signed or published.
+8. **Step 9, signing key:** looks for a key in Colab Secrets first, then in the local profile. It prints nothing.
+9. **Step 10, publish:** set `MODE` in Step 2  run Step 2, then this Step. It shows which key is used and who signs, then processes all rows that are OK, not excluded and not yet in the log file.
 
 Colab forgets uploaded files when the session ends, so upload them again after a break.
 
@@ -82,11 +82,11 @@ Everyone who wants to publish needs their own signing key, linked to their ORCID
   - **Colab:** in your Google account under Colab *Secrets* (key icon in the left sidebar), add `NANOPUB_PRIVATE_KEY`, `NANOPUB_ORCID` and `NANOPUB_NAME`, and allow notebook access.
 - Never put the private key into the Colab folder, GitHub or an email.
 
-Each upload then follows the same steps: check the CSV (Cell 7), look at the preview (Cell 8), then Cell 10 with `"dry_run"`, optionally `"test"`, and finally `"publish"`. Keep the log file `published_nanopubs.csv`.
+Each upload then follows the same steps: check the CSV (Step 7), look at the preview (Step 8), then Step 10 with `"dry_run"`, optionally `"test"`, and finally `"publish"`. Keep the log file `published_nanopubs.csv`.
 
 ## Test server or real network
 
-The `MODE` line in Cell 2 decides what happens. It works the same for everyone who runs the notebook. After changing it, run Cell 2 again, then Cell 10.
+The `MODE` line in Step 2 decides what happens. After changing it, run Cell 2 again, then Cell 10.
 
 | MODE | What happens | Permanent? |
 | --- | --- | --- |
