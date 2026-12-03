@@ -1,12 +1,11 @@
 [project]
 name = "csv-to-nanopublications"
 version = "0.1.0"
-description = "Add your description here"
+description = "Turn the rows of a CSV file into nanopublications, guided by a YAML config per template"
 readme = "README.md"
-requires-python = ">=3.11"
+requires-python = ">=3.12"
 dependencies = [
-    "nanopub>=2.0.1",
-    "pandas>=3.1.2",
+    "nanopub>=2.3.0",
     "pyyaml>=6.0.4",
     "rdflib>=7.6.0",
 ]

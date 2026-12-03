@@ -1,10 +1,15 @@
-# Signing keys: never commit
+# Signing keys and filled-in credentials: never commit
+credentials.json
 id_rsa
 id_rsa.pub
 *.pem
 .nanopub/
 .idea
 
+# Generated nanopublication files (the publication log *.published.csv is meant to be committed)
+nanopubs/
+
 # Jupyter / Python
 .ipynb_checkpoints/
 __pycache__/
+.venv/
