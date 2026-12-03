@@ -1,10 +1,21 @@
-# Signing keys: never commit
+# Signing keys & local credentials: never commit
 id_rsa
 id_rsa.pub
 *.pem
 .nanopub/
+*.local.json
+*Credentials.local.json
 .idea
 
-# Jupyter / Python
+# Jupyter / Python / uv
 .ipynb_checkpoints/
 __pycache__/
+*.py[cod]
+.venv/
+.pytest_cache/
+dist/
+build/
+*.egg-info/
+
+# Local dry-run / manifest outputs
+output/

@@ -28,6 +28,7 @@ prefixes:
   rdf:     "http://www.w3.org/1999/02/22-rdf-syntax-ns#"
   rdfs:    "http://www.w3.org/2000/01/rdf-schema#"
   prov:    "http://www.w3.org/ns/prov#"
+  bio:     "https://w3id.org/spaces/biodiversity/r/ontology/"
   kpxl:    "https://w3id.org/kpxl/biodiv/terms/"
   schema:  "https://schema.org/"
 
