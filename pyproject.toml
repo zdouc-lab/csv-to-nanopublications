@@ -1,12 +1,28 @@
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
 [project]
 name = "csv-to-nanopublications"
 version = "0.1.0"
-description = "Add your description here"
+description = "Modular CLI and library to convert CSV rows into Nanopublications using declarative YAML templates."
 readme = "README.md"
-requires-python = ">=3.11"
+license = "MIT"
+requires-python = ">=3.12"
 dependencies = [
-    "nanopub>=2.0.1",
-    "pandas>=3.1.2",
+    "nanopub>=2.3.0",
+    "pydantic>=2.10.0",
     "pyyaml>=6.0.4",
     "rdflib>=7.6.0",
 ]
+
+[project.scripts]
+csv-to-nanopubs = "csv_to_nanopublications.cli:main"
+
+[dependency-groups]
+dev = [
+    "pytest>=8.3.0",
+]
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/csv_to_nanopublications"]
