@@ -1,12 +1,11 @@
 # =====================================================================
 # Config: "Declaring the collection of a sample"
 #
-# This file describes ONE template. The notebook reads it and knows:
+# This file describes ONE template. The tool reads it and knows:
 #   1. which CSV columns must exist and how to check their values
 #   2. how to turn one CSV row into the nanopublication (RDF triples)
 #
-# A new template = a new YAML file like this one. The notebook code
-# stays the same.
+# A new template = a new YAML file like this one. The code stays the same.
 # =====================================================================
 
 name: "Declaring the collection of a sample"
@@ -28,16 +27,31 @@ prefixes:
   rdf:     "http://www.w3.org/1999/02/22-rdf-syntax-ns#"
   rdfs:    "http://www.w3.org/2000/01/rdf-schema#"
   prov:    "http://www.w3.org/ns/prov#"
+  bio:     "https://w3id.org/spaces/biodiversity/r/ontology/"
   kpxl:    "https://w3id.org/kpxl/biodiv/terms/"
   schema:  "https://schema.org/"
 
 
 # ---------------------------------------------------------------------
 # Part 1: Columns and checks
-#   type      -> which check is applied (see the notebook for the list)
+#   type      -> which check is applied: text, number, latitude, longitude,
+#                datetime, url, orcid (see csv2np/validation.py)
 #   required  -> true: row is rejected if empty
+#   pattern   -> regular expression the whole value has to match
+#                (pattern_hint: the message shown if it does not)
+#   unique    -> true: the same value may only appear once in the CSV
 #   warn_duplicates -> true: same value twice only gives a warning
+#
+# The patterns below are the ones the template itself asks for.
 # ---------------------------------------------------------------------
+
+# Optional: the column that holds the ID of a record. Its values have to be
+# unique. Before publishing, the network is asked whether a record with the
+# same ID exists already, and such rows are skipped. The ID is also what the
+# publication log recognizes a row by. Rows without an ID are not checked
+# against the network, and the log recognizes them by all of their values.
+id_column: "sampleLabel"
+
 columns:
   - name: "DateTimeXSD"
     type: datetime
@@ -48,7 +62,7 @@ columns:
     required: false
 
   - name: "hasSamplingPurpose"
-    type: mesh_id
+    type: url
     required: true
 
   - name: "hasProtocol"
@@ -60,20 +74,24 @@ columns:
     required: false
 
   - name: "contactPerson"
-    type: url
+    type: orcid
     required: true
 
   - name: "sampleMaterial"
-    type: envo_id
+    type: url
     required: true
 
   - name: "samplePH"
     type: text
     required: false
+    pattern: '[0-9]+(\.[0-9]+)? \[pH\]'
+    pattern_hint: "expected a number and the unit, e.g. '7.4 [pH]'"
 
   - name: "sampleConductivity"
     type: text
     required: false
+    pattern: '[0-9]+(\.[0-9]+)? \[mS\]'
+    pattern_hint: "expected a number and the unit, e.g. '0.5 [mS]'"
 
   - name: "sampleTaxon"
     type: url
@@ -100,12 +118,14 @@ columns:
     required: false
 
   - name: "locationEcosystem"
-    type: envo_id
+    type: url
     required: true
 
   - name: "locationTemperature"
     type: text
     required: false
+    pattern: '[+-][0-9]+(\.[0-9]+)? \[°C\]'
+    pattern_hint: "expected a signed number and the unit, e.g. '+23.5 [°C]'"
 
   - name: "commentText"
     type: text
@@ -118,7 +138,7 @@ columns:
 
 
 # ---------------------------------------------------------------------
-# Derived values: built by the notebook from other columns.
+# Derived values: built by the tool from other columns.
 # They can be used in the triples below like normal columns.
 # ---------------------------------------------------------------------
 derived:
@@ -138,9 +158,13 @@ derived:
 #   {iri: ...}       -> a fixed IRI, e.g. bio:Sample
 #   {column: ..., as: iri, prefix: ...}   -> value from the CSV as IRI
 #   {column: ..., as: literal}            -> value from the CSV as text
+#   {column: ..., as: literal, datatype: ...}  -> the same, with a datatype
+#   {column: ..., as: value}              -> IRI if the value is a URL, else text
 #
-# label: display name for Nanodash (nt:hasLabelFromApi in the pubinfo),
-#        either from a column or from a fixed lookup table ("map")
+# label: display name for Nanodash (nt:hasLabelFromApi in the pubinfo):
+#   {lookup: ols}   -> looked up at the EBI Ontology Lookup Service
+#   {column: ...}   -> taken from another column
+#   {map: {...}}    -> taken from a fixed table (cell value -> label)
 #
 # If an object comes from an empty optional column, the triple is skipped.
 # ---------------------------------------------------------------------
@@ -159,44 +183,46 @@ assertion:
     object: {column: "DateTimeXSD", as: literal}
 
   - subject: sample
-    predicate: "https://w3id.org/spaces/biodiversity/r/ontology/hasSamplingPermit"
-    object: {column: "hasSamplingPermit", as: literal}
+    predicate: bio:hasSamplingPermit
+    object: {column: "hasSamplingPermit", as: value}
 
   - subject: sample
-    predicate: "https://w3id.org/spaces/biodiversity/r/ontology/hasSamplingPurpose"
-    object: { column: "hasSamplingPurpose", as: iri }
+    predicate: bio:hasSamplingPurpose
+    object: {column: "hasSamplingPurpose", as: iri}
+    label: {lookup: ols}
 
   - subject: sample
-    predicate: "https://w3id.org/spaces/biodiversity/r/ontology/hasProtocol"
-    object: { column: "hasProtocol", as: iri }
+    predicate: bio:hasProtocol
+    object: {column: "hasProtocol", as: iri}
 
   - subject: sample
-    predicate: "https://schema.org/about"
-    object: { column: "relatesToNanopub", as: iri }
+    predicate: schema:about
+    object: {column: "relatesToNanopub", as: iri}
 
   - subject: sample
-    predicate: "https://schema.org/contactPoint"
-    object: { column: "contactPerson", as: iri }
+    predicate: schema:contactPoint
+    object: {column: "contactPerson", as: iri}
 
 
   - subject: sample
-    predicate: "https://w3id.org/spaces/biodiversity/r/ontology/hasSampleMaterial"
+    predicate: bio:hasSampleMaterial
     object: {node: sampleMaterial}
 
   - subject: sampleMaterial
     predicate: rdf:type
     object: {column: "sampleMaterial", as: iri}
+    label: {lookup: ols}
 
   - subject: sampleMaterial
-    predicate: "https://w3id.org/spaces/biodiversity/r/ontology/hasPh"
-    object: {column: "samplePH", as: literal}
+    predicate: bio:hasPh
+    object: {column: "samplePH", as: literal, datatype: "https://w3id.org/cdt/ucum"}
 
   - subject: sampleMaterial
-    predicate: "https://w3id.org/spaces/biodiversity/r/ontology/hasConductivity"
-    object: {column: "sampleConductivity", as: literal}
+    predicate: bio:hasConductivity
+    object: {column: "sampleConductivity", as: literal, datatype: "https://w3id.org/cdt/ucum"}
 
   - subject: sampleMaterial
-    predicate: "https://w3id.org/kpxl/biodiv/terms/hasTaxonName"
+    predicate: kpxl:hasTaxonName
     object: {column: "sampleTaxon", as: iri}
 
   - subject: sampleMaterial
@@ -204,11 +230,11 @@ assertion:
     object: {column: "sampleObservation", as: iri}
 
   - subject: sampleMaterial
-    predicate: "http://www.w3.org/2000/01/rdf-schema#label"
+    predicate: rdfs:label
     object: {column: "sampleLabel", as: literal}
 
   - subject: sample
-    predicate: "https://w3id.org/spaces/biodiversity/r/ontology/hasSamplingLocation"
+    predicate: bio:hasSamplingLocation
     object: {node: sampleLocation}
 
   - subject: sampleLocation
@@ -216,12 +242,13 @@ assertion:
     object: {column: "locationCoordinates", as: literal}
 
   - subject: sampleLocation
-    predicate: "https://w3id.org/spaces/biodiversity/r/ontology/hasEcosystem"
+    predicate: bio:hasEcosystem
     object: {column: "locationEcosystem", as: iri}
+    label: {lookup: ols}
 
   - subject: sampleLocation
     predicate: "http://softeng.polito.it/rsctx#hasTemperature"
-    object: {column: "locationTemperature", as: literal}
+    object: {column: "locationTemperature", as: literal, datatype: "https://w3id.org/cdt/ucum"}
 
   - subject: "@assertion"
     predicate: rdfs:comment
@@ -233,7 +260,8 @@ provenance:
     object: {column: "collector", as: iri}
 
 pubinfo:
-  # Title shown in Nanodash; {Column name} is replaced by the row value
+  # Title shown in Nanodash; {Column name} is replaced by the label of the
+  # row value if it has one (see "label" above), otherwise by the value itself
   label: "Sampling from {locationEcosystem}"
   # Which local node this nanopub introduces (npx:introduces)
   introduces: sample
