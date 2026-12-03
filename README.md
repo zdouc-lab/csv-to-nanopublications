@@ -1,6 +1,8 @@
-# CSV → Nanopublications: User Guide
+# CODE DOES NOT WORK YET
 
-Authors: Tanja Gesslbauer, Mitja Zdouc
+
+
+# CSV → Nanopublications: User Guide
 
 ## Overview
 
