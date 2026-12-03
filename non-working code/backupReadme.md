@@ -1,0 +1,122 @@
+# CSV → Nanopublications: User Guide
+
+2026-11-26 · Tanja Gesslbauer
+
+## Overview
+
+The notebook `csv_to_nanopubs.ipynb` turns a table of records into nanopublications in Nanodash. It runs in Google Colab.
+
+It works for any template through a config file (YAML) per template and  a new template only needs a new config file. 
+Currently, only one template is being covered.
+
+**Current status:** the notebook checks a CSV, previews one nanopublication and can publish, step by step: dry run, test server, real network.
+
+## What you need
+
+- A Google account, to open the notebook in Google Collab
+- The notebook file `csv_to_nanopubs.ipynb`
+- The config file of the template, e.g. `../declareCollectionSample.yaml`
+- The data as a CSV (Excel: *Save as → CSV*). semicolon or comma separated both work
+
+Checking and the preview need no ORCID login or signing key. Publishing needs your own signing key, either in Colab *Secrets* or in your local nanopub profile (`~/.nanopub`). 
+
+###
+
+## Inputs
+
+### De
+
+
+One row = one nanopublication. The header row must contain these column names exactly (spelling and capitals). Extra columns are allowed and simply ignored.
+
+Decimal commas (as in German Excel) are converted to dots automatically. The notebook builds the location (+lat+lon+alt) from the three columns itself.
+
+A 
+
+### The config file (YAML)
+
+The config describes one template in four parts. It only needs editing when a template changes or a new one is added.
+
+1. **Template URIs and license**: written into the pubinfo so Nanodash recognises the nanopub.
+2. **Columns**: name, type of check, `required`, `unique` (value may appear only once) and `warn_duplicates` (same value twice only gives a warning).
+3. **Triples**: for each statement, the subject, predicate and where the object comes from (a fixed IRI, a CSV column as IRI or as text).
+4. **Display labels**: the readable name Nanodash shows instead of a code, taken from a column or from a small fixed lookup table.
+
+## Step by step
+
+Run the cells one at a time from top to bottom.
+
+1. **Open the notebook:** in Colab, *File → Upload notebook* and choose `csv_to_nanopubs.ipynb`.
+2. **Step 1, install:** installs the `nanopub` and `pyyaml` packages (about 30 seconds).
+3. **Step 2, settings:** enter the file names (`CONFIG_FILE`, `CSV_FILE`). `EXCLUDED_IDS` lists rows to skip on purpose (by UUID), `TEST_ROW` picks which valid row is previewed. `PUBLISHER_ORCID` and `PUBLISHER_NAME` are only used for the preview. The publishing settings (`MODE`, `TEST_LIMIT`, `LOG_FILE`, `START_NEW_LOG`) are here too.
+4. **Step 3, upload:** a file picker opens, select the CSV and the YAML config together. When publishing in Colab, also upload the log file `published_nanopubs.csv`, if one exists.
+5. **Steps 4–6:** load the helper functions. They print nothing.
+6. **Step 7, check:** prints the validation report (next section). Fix the CSV and re-run Steps 3 and 7 until the rows you need are OK.
+7. **Step 8, preview:** builds one nanopublication and prints it as TriG. Compare it with one made in Nanodash. Nothing is signed or published.
+8. **Step 9, signing key:** looks for a key in Colab Secrets first, then in the local profile. It prints nothing.
+9. **Step 10, publish:** set `MODE` in Step 2  run Step 2, then this Step. It shows which key is used and who signs, then processes all rows that are OK, not excluded and not yet in the log file.
+
+Colab forgets uploaded files when the session ends, so upload them again after a break.
+
+## Publishing yourself: one-time setup
+
+Everyone who wants to publish needs their own signing key, linked to their ORCID. This is done once.
+
+- Have an ORCID iD.
+- Create your own key pair for signing:
+  - `pip install nanopub`, then generate the RSA keys.
+  - Known pitfall: `np setup` has bugs. It is best to generate the keys with openssl instead.
+- Publish an introduction nanopublication, which links your key to your ORCID (one command).
+- Check on your Nanodash user page that the new key appears and is approved.
+- Decide where you want to publish from, or set up both:
+  - **Local:** keys and profile in `~/.nanopub` on your computer.
+  - **Colab:** in your Google account under Colab *Secrets* (key icon in the left sidebar), add `NANOPUB_PRIVATE_KEY`, `NANOPUB_ORCID` and `NANOPUB_NAME`, and allow notebook access.
+- Never put the private key into the Colab folder, GitHub or an email.
+
+Each upload then follows the same steps: check the CSV (Step 7), look at the preview (Step 8), then Step 10 with `"dry_run"`, optionally `"test"`, and finally `"publish"`. Keep the log file `published_nanopubs.csv`.
+
+## Test server or real network
+
+The `MODE` line in Step 2 decides what happens. After changing it, run Cell 2 again, then Cell 10.
+
+| MODE | What happens | Permanent? |
+| --- | --- | --- |
+| `"dry_run"` | All rows are built and signed, nothing is published | no |
+| `"test"` | `TEST_LIMIT` rows (default 1) go to the **test server**, check them in Nanodash | no |
+| `"publish"` | All new rows go to the **real network** | yes |
+
+Go through them in this order. Notes:
+
+- **Log file:** every row published for real is written to `published_nanopubs.csv` (UUID + URI) and skipped next time, so nothing is published twice. Keep this file, in Colab it is downloaded automatically after publishing and must be uploaded again next time.
+- **Safety stop:** in `"publish"` mode, the cell stops if no log file is found, so earlier rows are not published again by accident. For data that was never published, set `START_NEW_LOG = True`.
+- **Test publishes are not logged.** After a test, switching to `"publish"` still publishes those rows for real.
+- **Keys:** the test server works as soon as a key is set up. For the real network, the key should first be linked to your ORCID via an introduction nanopublication (see *Publishing yourself: one-time setup*).
+- **Creator:** when publishing, the creator in the pubinfo is taken automatically from the key in use, so the signature and the creator always match.
+
+## Reading the report
+
+A row with at least one ERROR is left out, all other rows are used. Line numbers match Excel (line 1 is the header).
+
+| Level | Meaning | What to do |
+| --- | --- | --- |
+| ERROR | Value missing or in the wrong format | Fix the CSV, the row is skipped until then |
+| WARNING | Allowed, but suspicious (e.g. two samples with identical coordinates) | Check with whoever collected the data |
+| INFO | A column in the CSV is not used by this template | Nothing, just a hint |
+
+What is checked, by type:
+
+| Type | Check |
+| --- | --- |
+| datetime | Format like 2026-09-13T12:00:00 |
+| url | Starts with http:// or https://, no spaces |
+| mesh_id | D followed by 6–9 digits |
+| envo_id | ENVO_ followed by 8 digits |
+| orcid | Format and check digit, so typos in ORCIDs are caught |
+| latitude / longitude / number | latitude −90 to 90, longitude −180 to 180, altitude a number, two samples at the same location give a WARNING |
+| text | Not empty, if required |
+
+
+
+
+
+
