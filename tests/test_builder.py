@@ -167,3 +167,41 @@ pubinfo:
         FOAF.name,
         Literal("Dry-Run Placeholder"),
     ) in np.pubinfo
+
+
+def test_build_nanopub_with_resolved_labels_preserves_purity() -> None:
+    cfg = load_config(REPO_ROOT / "declareCollectionSample.yaml")
+    _, rows_iter = read_csv(REPO_ROOT / "exampleSample.csv", id_column=cfg.id_column)
+    validated = StructuralValidator().validate_row(next(rows_iter), cfg)
+    row_copy = dict(validated.values)
+    auth = load_credentials(REPO_ROOT / "nanodashCredentials.json", allow_placeholder=True)
+
+    resolved_labels = {
+        "http://id.nlm.nih.gov/mesh/D044822": "Biodiversity",
+        "http://purl.obolibrary.org/obo/ENVO_00002263": "garden soil",
+        "http://purl.obolibrary.org/obo/ENVO_01000246": "village biome",
+    }
+    np = build_nanopub(validated.values, cfg, auth, resolved_labels=resolved_labels)
+
+    assert validated.values == row_copy
+    assert (
+        np.metadata.namespace["sampleLocation"],
+        BIO.hasEcosystem,
+        URIRef("http://purl.obolibrary.org/obo/ENVO_01000246"),
+    ) in np.assertion
+    assert (np.metadata.np_uri, RDFS.label, Literal("Sampling from village biome")) in np.pubinfo
+    assert (
+        URIRef("http://id.nlm.nih.gov/mesh/D044822"),
+        NT.hasLabelFromApi,
+        Literal("Biodiversity"),
+    ) in np.pubinfo
+    assert (
+        URIRef("http://purl.obolibrary.org/obo/ENVO_00002263"),
+        NT.hasLabelFromApi,
+        Literal("garden soil"),
+    ) in np.pubinfo
+    assert (
+        URIRef("http://purl.obolibrary.org/obo/ENVO_01000246"),
+        NT.hasLabelFromApi,
+        Literal("village biome"),
+    ) in np.pubinfo

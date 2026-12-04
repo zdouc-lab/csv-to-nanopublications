@@ -12,10 +12,12 @@ from rdflib.namespace import DCTERMS, FOAF, RDFS, XSD
 from csv_to_nanopublications.auth import SigningAuth
 from csv_to_nanopublications.config import (
     ColumnTermSpec,
+    ConfigError,
     DerivedSpec,
     IriRefSpec,
     LabelColumnSpec,
     LabelMapSpec,
+    LabelOlsSpec,
     NodeRefSpec,
     StatementSpec,
     TemplateConfig,
@@ -111,15 +113,28 @@ def _resolve_term(
     raise ValueError(f"Unsupported term spec: {spec!r}")
 
 
-def _resolve_label(statement: StatementSpec, row: Mapping[str, str]) -> str:
-    if statement.label is None:
-        return ""
+def _resolve_label(
+    statement: StatementSpec,
+    row: Mapping[str, str],
+    *,
+    resolved_labels: Mapping[str, str] | None = None,
+    obj: URIRef | Literal | None = None,
+) -> str:
     if isinstance(statement.label, LabelColumnSpec):
-        return row.get(statement.label.column, "").strip()
-    if isinstance(statement.label, LabelMapSpec):
+        static_val = row.get(statement.label.column, "").strip()
+        if static_val:
+            return static_val
+    elif isinstance(statement.label, LabelMapSpec):
         if isinstance(statement.object, ColumnTermSpec):
             raw_val = row.get(statement.object.column, "").strip()
-            return statement.label.map.get(raw_val, "").strip()
+            mapped_val = statement.label.map.get(raw_val, "").strip()
+            if mapped_val:
+                return mapped_val
+    elif isinstance(statement.label, LabelOlsSpec) and statement.label.ols is False:
+        return ""
+
+    if resolved_labels is not None and isinstance(obj, URIRef):
+        return resolved_labels.get(str(obj), "").strip()
     return ""
 
 
@@ -129,6 +144,8 @@ def _add_statements(
     row: Mapping[str, str],
     config: TemplateConfig,
     np: Nanopub,
+    *,
+    resolved_labels: Mapping[str, str] | None = None,
 ) -> None:
     for stmt in statements:
         subject = _resolve_term(stmt.subject, row, config, np)
@@ -138,13 +155,51 @@ def _add_statements(
             continue
         target_graph.add((subject, predicate, obj))
 
-        label_text = _resolve_label(stmt, row)
+        label_text = _resolve_label(stmt, row, resolved_labels=resolved_labels, obj=obj)
         if label_text and isinstance(obj, URIRef):
             np.pubinfo.add((obj, NT.hasLabelFromApi, Literal(label_text)))
 
 
-def _fill_placeholders(template_text: str, row: Mapping[str, str]) -> str:
-    return _PLACEHOLDER_RE.sub(lambda m: str(row.get(m.group(1), "")), template_text)
+def _column_iri_lookup(config: TemplateConfig) -> dict[str, ColumnTermSpec]:
+    mapping: dict[str, ColumnTermSpec] = {}
+    for stmt in (*config.assertion, *config.provenance):
+        for term in (stmt.subject, stmt.object):
+            if isinstance(term, ColumnTermSpec) and term.as_ == "iri":
+                mapping.setdefault(term.column, term)
+    return mapping
+
+
+def _fill_placeholders(
+    template_text: str,
+    row: Mapping[str, str],
+    *,
+    config: TemplateConfig | None = None,
+    resolved_labels: Mapping[str, str] | None = None,
+) -> str:
+    iri_specs = _column_iri_lookup(config) if config is not None else {}
+
+    def _replace(match: re.Match[str]) -> str:
+        col_name = match.group(1)
+        raw = str(row.get(col_name, ""))
+        if not resolved_labels:
+            return raw
+        stripped = raw.strip()
+        if stripped in resolved_labels:
+            return resolved_labels[stripped]
+        if config is not None and col_name in iri_specs and stripped:
+            spec = iri_specs[col_name]
+            try:
+                if spec.prefix is not None:
+                    expanded = str(_resolve_prefixed_iri(stripped, spec.prefix, config.prefixes))
+                else:
+                    expanded = str(expand_iri(stripped, config.prefixes))
+            except (ConfigError, ValueError):
+                expanded = ""
+            if expanded and expanded in resolved_labels:
+                return resolved_labels[expanded]
+        return raw
+
+    return _PLACEHOLDER_RE.sub(_replace, template_text)
 
 
 def build_nanopub(
@@ -154,6 +209,7 @@ def build_nanopub(
     *,
     use_test_server: bool = True,
     created_at: datetime | None = None,
+    resolved_labels: Mapping[str, str] | None = None,
 ) -> Nanopub:
     """Build an unsigned ``Nanopub`` instance from a row, template config, and auth context.
 
@@ -181,14 +237,32 @@ def build_nanopub(
     for prefix_name, ns_uri in config.prefixes.items():
         np.rdf.bind(prefix_name, Namespace(ns_uri), replace=True)
 
-    _add_statements(config.assertion, np.assertion, enriched_row, config, np)
-    _add_statements(config.provenance, np.provenance, enriched_row, config, np)
+    _add_statements(
+        config.assertion,
+        np.assertion,
+        enriched_row,
+        config,
+        np,
+        resolved_labels=resolved_labels,
+    )
+    _add_statements(
+        config.provenance,
+        np.provenance,
+        enriched_row,
+        config,
+        np,
+        resolved_labels=resolved_labels,
+    )
 
     this_np = np.metadata.np_uri
     if config.pubinfo.label is not None:
-        np.pubinfo.add(
-            (this_np, RDFS.label, Literal(_fill_placeholders(config.pubinfo.label, enriched_row)))
+        rendered_label = _fill_placeholders(
+            config.pubinfo.label,
+            enriched_row,
+            config=config,
+            resolved_labels=resolved_labels,
         )
+        np.pubinfo.add((this_np, RDFS.label, Literal(rendered_label)))
     if config.pubinfo.introduces is not None:
         np.pubinfo.add(
             (this_np, NPX.introduces, np.metadata.namespace[config.pubinfo.introduces])

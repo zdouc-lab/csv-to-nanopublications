@@ -9,6 +9,7 @@ from pathlib import Path
 
 from csv_to_nanopublications.auth import CredentialsError
 from csv_to_nanopublications.config import ConfigError
+from csv_to_nanopublications.labels import LabelLookupError
 from csv_to_nanopublications.pipeline import BatchReport, run_pipeline
 from csv_to_nanopublications.publisher import PublishMode, PublishSafetyError
 from csv_to_nanopublications.reader import CSVReadError
@@ -78,6 +79,23 @@ def build_parser() -> argparse.ArgumentParser:
         action="store_true",
         help="Reprocess rows even if recorded as published_live in the manifest.",
     )
+    parser.add_argument(
+        "--resolve-labels",
+        action=argparse.BooleanOptionalAction,
+        default=True,
+        help="Resolve human-readable ontology labels via EMBL-EBI OLS4 (use --no-resolve-labels for offline runs).",
+    )
+    parser.add_argument(
+        "--label-cache",
+        type=Path,
+        default=None,
+        help="Optional JSON file path to cache resolved OLS4 labels across runs.",
+    )
+    parser.add_argument(
+        "--strict-labels",
+        action="store_true",
+        help="Fail a row with validation_error if an OLS4 label lookup fails instead of warning.",
+    )
     return parser
 
 
@@ -128,11 +146,14 @@ def main(argv: Sequence[str] | None = None) -> int:
             confirm_live_publish=args.confirm_live,
             force_republish=args.force,
             rate_limit_seconds=0.5 if args.mode != PublishMode.DRY_RUN else 0.0,
+            resolve_labels=args.resolve_labels,
+            label_cache_path=args.label_cache,
+            strict_labels=args.strict_labels,
         )
     except PublishSafetyError as exc:
         print(f"SAFETY STOP: {exc}", file=sys.stderr)
         return 2
-    except (CredentialsError, ConfigError, CSVReadError) as exc:
+    except (CredentialsError, ConfigError, CSVReadError, LabelLookupError) as exc:
         print(f"ERROR: {exc}", file=sys.stderr)
         return 1
 

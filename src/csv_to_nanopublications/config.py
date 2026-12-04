@@ -150,8 +150,25 @@ class LabelMapSpec(BaseModel):
     map: dict[str, str]
 
 
+class LabelOlsSpec(BaseModel):
+    """Display label configuration for EMBL-EBI OLS4 lookup (``true``, ``false``, or ontology ID)."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    ols: bool | str
+
+    @model_validator(mode="after")
+    def _validate_ols_value(self) -> LabelOlsSpec:
+        if isinstance(self.ols, str):
+            stripped = self.ols.strip()
+            if not stripped:
+                raise ValueError("'label.ols' ontology ID cannot be empty.")
+            self.ols = stripped
+        return self
+
+
 TermSpec = Union[str, NodeRefSpec, IriRefSpec, ColumnTermSpec]
-LabelSpec = Union[LabelColumnSpec, LabelMapSpec]
+LabelSpec = Union[LabelColumnSpec, LabelMapSpec, LabelOlsSpec]
 
 
 class StatementSpec(BaseModel):

@@ -16,6 +16,7 @@ from pydantic import BaseModel, Field
 from csv_to_nanopublications.auth import SigningAuth, load_credentials
 from csv_to_nanopublications.builder import build_nanopub
 from csv_to_nanopublications.config import TemplateConfig, load_config
+from csv_to_nanopublications.labels import LabelResolver, OlsLabelResolver, resolve_row_labels
 from csv_to_nanopublications.publisher import PublishMode, PublishSafetyError, process_nanopub
 from csv_to_nanopublications.reader import read_csv
 from csv_to_nanopublications.validator import RowValidator, StructuralValidator, ValidationIssue
@@ -212,6 +213,10 @@ def run_pipeline(
     force_republish: bool = False,
     rate_limit_seconds: float = 0.0,
     validator: RowValidator | None = None,
+    resolve_labels: bool = True,
+    label_cache_path: Path | str | None = None,
+    strict_labels: bool = False,
+    label_resolver: LabelResolver | None = None,
 ) -> BatchReport:
     """Execute the full CSV-to-Nanopublications pipeline and return a structured ``BatchReport``."""
     if mode == PublishMode.PUBLISH and not confirm_live_publish:
@@ -227,6 +232,9 @@ def run_pipeline(
 
     config = load_config(config_path)
     active_validator: RowValidator = validator or StructuralValidator()
+    active_resolver: LabelResolver | None = None
+    if resolve_labels:
+        active_resolver = label_resolver or OlsLabelResolver(cache_path=label_cache_path)
     out_dir = Path(output_dir) if output_dir is not None else None
     explicit_manifest = Path(manifest_path) if manifest_path is not None else None
 
@@ -303,6 +311,38 @@ def run_pipeline(
             report.results.append(result)
             continue
 
+        resolved_iri_labels: dict[str, str] = {}
+        row_issues = list(validation.issues)
+        if active_resolver is not None:
+            resolved_iri_labels, label_issues = resolve_row_labels(
+                validation.values,
+                config,
+                active_resolver,
+                row_number=row.row_number,
+                row_id=row.row_id,
+                strict=strict_labels,
+            )
+            row_issues.extend(label_issues)
+            if any(issue.level == "ERROR" for issue in label_issues):
+                error_msgs = "; ".join(
+                    issue.message for issue in row_issues if issue.level == "ERROR"
+                )
+                result = RowResult(
+                    row_number=row.row_number,
+                    row_id=row.row_id,
+                    row_hash=row_hash,
+                    status="validation_error",
+                    error=error_msgs,
+                    issues=row_issues,
+                )
+                report.failed_rows += 1
+                report.processed_rows += 1
+                report.results.append(result)
+                for target in manifest_targets:
+                    _persist_manifest_step(target, result, is_new_file=first_write_pending[target])
+                    first_write_pending[target] = False
+                continue
+
         trig_path: Path | None = None
         if out_dir is not None:
             safe_id = _safe_filename_part(row.row_id)
@@ -314,6 +354,7 @@ def run_pipeline(
                 config,
                 auth,
                 use_test_server=(mode != PublishMode.PUBLISH),
+                resolved_labels=resolved_iri_labels,
             )
             outcome = process_nanopub(
                 np,
@@ -336,7 +377,7 @@ def run_pipeline(
                 status=status,
                 nanopub_uri=outcome.nanopub_uri,
                 trig_path=outcome.trig_path,
-                issues=validation.issues,
+                issues=row_issues,
             )
             report.succeeded_rows += 1
         except Exception as exc:
@@ -346,7 +387,7 @@ def run_pipeline(
                 row_hash=row_hash,
                 status="publish_error",
                 error=str(exc),
-                issues=validation.issues,
+                issues=row_issues,
             )
             report.failed_rows += 1
 

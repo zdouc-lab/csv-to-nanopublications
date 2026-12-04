@@ -14,6 +14,7 @@ Core logic lives in `src/csv_to_nanopublications/` and is decoupled from the CLI
 | `config.py` | Load and validate YAML template definitions with Pydantic v2 (`TemplateConfig`), verifying prefixes, local nodes, and column references. |
 | `reader.py` | Stream CSV rows using Python's stdlib `csv` module (handles Excel UTF-8 BOM `utf-8-sig`, `,` / `;` / `\t` auto-detection, trailing empty Excel columns, and whitespace trimming). |
 | `validator.py` | Structural CSV/row validation (`StructuralValidator`) plus `RowValidator` / `ColumnValidatorFn` extension hooks for per-template rules. |
+| `labels.py` | Resolve human-readable ontology labels via EMBL-EBI OLS4 (`OlsLabelResolver`), with rate limiting, in-memory cache, and optional JSON disk caching. |
 | `builder.py` | Pure function `build_nanopub(row, config, auth)` producing an RDF/Nanopub dataset with zero network calls. |
 | `publisher.py` | Signing, local `.trig` export (`dry-run`), test-server publishing (`test`), and live publishing (`publish`) with safety gates. |
 | `pipeline.py` | Batch orchestrator returning a structured `BatchReport` and persisting incremental `.jsonl` / `.csv` manifests for crash recovery and deduplication. |
@@ -56,21 +57,22 @@ Create a local copy of `nanodashCredentials.json` (do **not** commit real keys�
 
 ## Usage (All Three Modes)
 
-### 1. Dry-Run (Default — No Network Calls)
+### 1. Dry-Run (Default — No Network Calls to Nanopub Servers)
 
-Exports `.trig` files and batch manifests (`batch_manifest.jsonl`, `batch_manifest.csv`) locally:
+Exports `.trig` files and batch manifests (`batch_manifest.jsonl`, `batch_manifest.csv`) locally. By default, ontology IRIs (e.g., ENVO, MeSH) are enriched via EMBL-EBI OLS4 so titles like `Sampling from {locationEcosystem}` and `nt:hasLabelFromApi` triples carry human-readable labels:
 
 ```bash
 uv run csv-to-nanopubs declareCollectionSample.yaml exampleSample.csv \
   --credentials nanodashCredentials.json \
   --mode dry-run \
+  --label-cache ./output/ols_label_cache.json \
   --output-dir ./output
 ```
 
-Since `--mode dry-run` and `--output-dir ./output` are defaults, you can also simply run:
+To run completely offline without querying OLS4, pass `--no-resolve-labels` (or point `--label-cache` to a pre-populated JSON cache):
 
 ```bash
-uv run csv-to-nanopubs declareCollectionSample.yaml exampleSample.csv
+uv run csv-to-nanopubs declareCollectionSample.yaml exampleSample.csv --no-resolve-labels
 ```
 
 ### 2. Test Server Mode (Non-Permanent)
@@ -114,8 +116,20 @@ Each template YAML file (see [declareCollectionSample.yaml](declareCollectionSam
 - `columns`: List of `{name, type, required, unique, warn_duplicates}`.
 - `derived` *(optional)*: Derived coordinate fields (`{name, coordinates: {latitude, longitude, altitude?}, warn_duplicates}`).
 - `nodes` *(optional)*: Local resource names instantiated inside the nanopublication's namespace (e.g. `sample`, `sampleMaterial`, `sampleLocation`).
-- `assertion` / `provenance`: Triple specs with `subject`, `predicate`, `object` (`@assertion`, node name, `{node: ...}`, `{iri: ...}`, `{column: ..., as: iri|literal, prefix?: ..., datatype?: ...}`), and optional `label` (`{column: ...}` or `{map: ...}`) written as `nt:hasLabelFromApi`. Optional empty columns are skipped automatically.
+- `assertion` / `provenance`: Triple specs with `subject`, `predicate`, `object` (`@assertion`, node name, `{node: ...}`, `{iri: ...}`, `{column: ..., as: iri|literal, prefix?: ..., datatype?: ...}`), and optional `label` (`{column: ...}`, `{map: ...}`, or `{ols: true|false|"<ontology_id>"}`) written as `nt:hasLabelFromApi`. Optional empty columns are skipped automatically.
 - `pubinfo` *(optional)*: `{label: "...{Column}...", introduces: "<node>"}`.
+
+---
+
+## Ontology Label Lookup (OLS4) & Caching
+
+`labels.py` adapts the double-encoded EMBL-EBI OLS4 lookup pattern (`quote(quote(iri, safe=""), safe="")`) into `OlsLabelResolver`:
+
+- **Automatic ontology inference:** Recognizes OBO Foundry PURLs (`http(s)://purl.obolibrary.org/obo/<ONT>_<ID>` such as `ENVO`, `BTO`, `CHEBI`, `GO`) plus `MeSH`, `EFO`, `EDAM`, and `SIO` IRIs, with a `/ols4/api/terms?iri=...` fallback when needed. Non-ontology URLs (ORCID, GitHub, iNaturalist, ChecklistBank, Nanopub) are never queried unless explicitly marked `label: {ols: true}` or `label: {ols: "<ontology>"}` in YAML.
+- **Pure `builder.py`:** Label resolution happens during batch enrichment (`pipeline.py` / `resolve_row_labels()`) without mutating raw CSV column values—so assertion statements preserve exact `URIRef` objects while `pubinfo.label` placeholders and `nt:hasLabelFromApi` receive human-readable labels.
+- **Caching & rate limiting:** Repeated IRIs within a batch hit the in-memory cache (respecting a 0.2s minimum interval between HTTP calls, max 5 req/s per EBI guidelines). Passing `--label-cache path/to/cache.json` persists resolved labels across runs and enables offline dry-runs from a pre-populated JSON file.
+- **Graceful degradation vs. `--strict-labels`:** By default, lookup failures emit a `WARNING` and fall back to the raw IRI without aborting the batch. Pass `--strict-labels` to treat failed lookups as `validation_error`.
+- **CLI flags:** `--resolve-labels` *(default)* / `--no-resolve-labels`, `--label-cache PATH`, `--strict-labels`.
 
 ---
 
